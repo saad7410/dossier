@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:codex-worker": "node --test codex-worker/*.test.mjs",
     "test:e2e": "playwright test",
     "hash-password": "tsx scripts/hash-password.ts",
     "generate": "prisma generate && prisma generate --schema prisma/sqlite/schema.prisma",

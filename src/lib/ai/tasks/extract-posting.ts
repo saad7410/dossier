@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import { extractedSchema, requirementSchema, type Extracted } from "@/lib/application-data";
@@ -86,7 +87,7 @@ export const extractPosting: Task<{ posting: string; today?: Date }, Extracted> 
       deadline: isoDate(answer.deadline),
       requirements: answer.requirements.filter((requirement) => requirement.text.trim()),
     }),
-    promptVersion: EXTRACT_POSTING_VERSION,
+    ...taskProvenance(provider, EXTRACT_POSTING_VERSION), promptVersion: EXTRACT_POSTING_VERSION,
   };
 };
 

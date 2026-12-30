@@ -1,3 +1,4 @@
+import { provenanceSchema } from "@/lib/ai/provenance";
 import "server-only";
 
 import { z } from "zod";
@@ -41,6 +42,7 @@ export const writeDocumentsJob = defineJob({
     profileId: z.string().min(1).optional(),
   }),
   result: z.object({
+    generationMetadata: z.array(provenanceSchema).optional(),
     resume: unitsSchema,
     resumeWith: z.string(),
     /** What tailoring left out of the resume as less relevant (E36-13); none in a result from before it. */
@@ -55,7 +57,7 @@ export const writeDocumentsJob = defineJob({
     const profile = withoutSectionsOff(fullProfile, settings.resumeSections);
     // "Anything I should know?" is the application's first fact (APP-15).
     const facts = note.trim() ? [note.trim()] : [];
-    const skipped = { data: [], promptVersion: "" };
+    const skipped = { data: [], promptVersion: "", provenance: undefined };
     // Which projects and section items go on the resume (E36-13): chosen in code, and the model writes only about those.
     const choice = chooseForResume(profile, { extracted, match, posting }, { projects: settings.projectsOnResume, items: settings.sectionItemsOnResume });
     // Skills in the user's own order once they set one (public issue 62).
@@ -67,7 +69,7 @@ export const writeDocumentsJob = defineJob({
     if (write === "both") await step(WRITE_DOCUMENTS_STEPS[1]);
     const letter = write === "resume" ? skipped : await writeCoverLetter(provider, { profile, extracted, match, tone, facts, posting }, { ...options, signal });
 
-    return { resume: resume.data, resumeWith: resume.promptVersion, resumeLeftOut: write === "letter" ? [] : choice.trimmed, letter: letter.data, letterWith: letter.promptVersion };
+    return { generationMetadata: [resume.provenance, letter.provenance].filter(entry => entry !== undefined), resume: resume.data, resumeWith: resume.promptVersion, resumeLeftOut: write === "letter" ? [] : choice.trimmed, letter: letter.data, letterWith: letter.promptVersion };
   },
 });
 

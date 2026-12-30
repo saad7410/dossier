@@ -159,6 +159,8 @@ What protects your data, how to run Dossier safely and how to report a problem: 
 
 ## Development
 
+**Codex account login:** this checkout also supports an isolated Codex worker with ChatGPT device sign-in. See [Codex setup and security](codex-worker/README.md) for Docker and native Node instructions.
+
 Working on Dossier itself: see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## License

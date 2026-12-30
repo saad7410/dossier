@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import { DocumentKind, Tone } from "@/generated/prisma/enums";
@@ -175,6 +176,7 @@ export const refineChat: Task<RefineInput, Refinement> = async (provider, input,
   }
   return {
     data: { reply: answer.reply.trim(), edits: [...edits.values()], tone: answer.declined ? null : newTone, declined: answer.declined },
+    ...taskProvenance(provider, writtenWith(REFINE_CHAT_VERSION, instructions, options)),
     promptVersion: writtenWith(REFINE_CHAT_VERSION, instructions, options),
   };
 };

@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import { ApplicationStatus, ReplyKind } from "@/generated/prisma/enums";
@@ -128,6 +129,6 @@ export const classifyReply: Task<ClassifyInput, Classified> = async (provider, i
             }
           : null,
     },
-    promptVersion: CLASSIFY_REPLY_VERSION,
+    ...taskProvenance(provider, CLASSIFY_REPLY_VERSION), promptVersion: CLASSIFY_REPLY_VERSION,
   };
 };

@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
 import type { AiProvider } from "@/generated/prisma/enums";
-import { AI_TIMEOUT_LIMITS, API_KEY_UNREADABLE, defaultTimeoutSeconds, PROVIDER_OPTIONS, providerOption, takesThinking, type AiSettingsView, type Thinking, type ThinkingOutcome } from "@/lib/ai/provider-options";
+import { AI_TIMEOUT_LIMITS, providerCapabilities, API_KEY_UNREADABLE, defaultTimeoutSeconds, PROVIDER_OPTIONS, providerOption, takesThinking, type AiSettingsView, type Thinking, type ThinkingOutcome } from "@/lib/ai/provider-options";
+import { CodexAccount } from "./codex-account";
 import { cn } from "@/lib/cn";
 import { useAutosave } from "@/hooks/use-autosave";
 
@@ -136,6 +137,8 @@ export function AiProviderSection({ initial, scoring }: { initial: AiSettingsVie
   const fields = useMemo(() => ({ provider, baseUrl, model }), [provider, baseUrl, model]);
   const savedServer = useRef(`${initial.provider} ${initial.baseUrl}`);
   const { flush } = useAutosave(fields, async (value) => {
+    // Only the explicit activation action can switch to a ChatGPT account.
+    if (value.provider === "CODEX" && !value.model) return { ok: true as const, data: { keyState: "none" as const, keyEnding: null } };
     const result = await track(api.save(value));
     if (result.ok) {
       setKeyState(result.data.keyState);
@@ -234,7 +237,7 @@ export function AiProviderSection({ initial, scoring }: { initial: AiSettingsVie
         onValueChange={(value) => chooseProvider(value as AiProvider)}
         className="grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-3"
       >
-        {PROVIDER_OPTIONS.map((entry) => (
+        {PROVIDER_OPTIONS.filter(entry => !scoring || entry.value !== "CODEX").map((entry) => (
           <RadioGroup.Item
             key={entry.value}
             value={entry.value}
@@ -260,8 +263,9 @@ export function AiProviderSection({ initial, scoring }: { initial: AiSettingsVie
         ))}
       </RadioGroup.Root>
 
+      {provider === "CODEX" && <CodexAccount onChanged={() => window.location.reload()} />}
       <Card className="grid grid-cols-1 gap-x-[18px] gap-y-5 sm:grid-cols-2">
-        <Input
+        {providerCapabilities(provider).configurableEndpoint && <Input
           className="sm:col-span-2"
           label="Server address"
           inputClassName="font-mono text-[13.5px]"
@@ -282,9 +286,9 @@ export function AiProviderSection({ initial, scoring }: { initial: AiSettingsVie
               ? "Start the address with http:// or https://."
               : option.urlHint
           }
-        />
+        />}
 
-        <div className="flex flex-col gap-2.5">
+        {(provider !== "CODEX" || model) && <div className="flex flex-col gap-2.5">
           <Select
             label="Model"
             value={otherModel ? OTHER_MODEL : model}
@@ -306,7 +310,7 @@ export function AiProviderSection({ initial, scoring }: { initial: AiSettingsVie
                 {name}
               </option>
             ))}
-            <option value={OTHER_MODEL}>Other model…</option>
+            {provider !== "CODEX" && <option value={OTHER_MODEL}>Other model…</option>}
           </Select>
           {otherModel && (
             <Input
@@ -322,7 +326,7 @@ export function AiProviderSection({ initial, scoring }: { initial: AiSettingsVie
               onBlur={flush}
             />
           )}
-        </div>
+        </div>}
 
         {option.apiKey ? (
           (keyState === "set" || keyState === "env") && !replacingKey ? (
@@ -392,7 +396,7 @@ export function AiProviderSection({ initial, scoring }: { initial: AiSettingsVie
               )}
             </div>
           )
-        ) : (
+        ) : provider === "CODEX" ? null : (
           <div className="flex flex-col gap-[7px]">
             <span className="text-label text-muted">API key</span>
             <p className="py-[11px] text-sm text-muted">Not needed for a local model</p>
@@ -445,7 +449,7 @@ export function AiProviderSection({ initial, scoring }: { initial: AiSettingsVie
         )}
 
         <div className="sm:col-span-2">
-          <ConnectionStatus connection={connection} onTest={() => void test()} />
+          {(provider !== "CODEX" || model) && <ConnectionStatus connection={connection} onTest={() => void test()} />}
         </div>
       </Card>
     </>

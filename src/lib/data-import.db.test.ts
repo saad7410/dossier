@@ -762,6 +762,16 @@ describe("importExport (E10-6)", () => {
 });
 
 describe("parseExport (E10-6)", () => {
+  it("reads old exports and does not reactivate a Codex selection after restore", async () => {
+    const file = await asFile();
+    await prisma().setting.upsert({ where: { key: "codexActivatedFor" }, create: { key: "codexActivatedFor", value: "old-account" }, update: { value: "old-account" } });
+    file.settings = file.settings.filter(setting => setting.key !== "provider" && setting.key !== "codexActivatedFor");
+    file.settings.push({ key: "provider", value: "CODEX" }, { key: "codexActivatedFor", value: "injected-account" });
+    for (const schemaVersion of [1, 2, 3, 4]) expect(parseExport(JSON.stringify({ ...file, schemaVersion })).ok).toBe(true);
+    await importExport(prisma(), file);
+    expect(await prisma().setting.findUnique({ where: { key: "codexActivatedFor" } })).toBeNull();
+    expect(await prisma().setting.findUnique({ where: { key: "provider" } })).toMatchObject({ value: "CODEX" });
+  });
   it("explains what's wrong with a file", async () => {
     const good = JSON.parse(JSON.stringify(await buildExport(prisma(), { now })));
     expect(parseExport("not json")).toEqual({ ok: false, error: "That file isn't a Dossier export: it isn't JSON." });

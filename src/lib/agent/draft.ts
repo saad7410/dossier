@@ -7,6 +7,7 @@ import { AgentCandidateStatus } from "@/generated/prisma/enums";
 import { ActionError } from "@/lib/action";
 import { AiError } from "@/lib/ai/errors";
 import { createApplicationFromDocuments, type ApplicationDetails } from "@/lib/application-create";
+import { withAiCleanup } from "@/lib/ai/execution-context";
 import type { Extracted } from "@/lib/application-data";
 import { fullText } from "@/lib/job-search/find";
 import { postingText, type FoundPosting } from "@/lib/job-search/search";
@@ -125,7 +126,7 @@ export async function draftCandidate(candidateId: string, context: JobContext): 
   } catch (error) {
     const known = error instanceof AiError || error instanceof ActionError;
     const message = context.signal.aborted ? "Cancelled." : known ? error.message : "The draft couldn't be prepared. Try again.";
-    await prisma.agentCandidate.updateMany({ where: { id: candidateId, status: AgentCandidateStatus.DRAFTING }, data: { status: AgentCandidateStatus.SCORED, error: message } });
+    await withAiCleanup(() => prisma.agentCandidate.updateMany({ where: { id: candidateId, status: AgentCandidateStatus.DRAFTING }, data: { status: AgentCandidateStatus.SCORED, error: message } }));
     if (!known && !context.signal.aborted) logServerError("job agent draft", error);
     throw error;
   }

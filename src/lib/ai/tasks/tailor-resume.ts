@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import { unitsSchema, type Extracted, type Match, type Unit } from "@/lib/application-data";
@@ -108,6 +109,7 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
   // E6-6: in strict mode, note what the profile and posting don't back.
   return {
     data: options.strict ? guardUnits(units, guardSources(profile, extracted, posting, facts)) : units,
+    ...taskProvenance(provider, writtenWith(TAILOR_RESUME_VERSION, instructions, options)),
     promptVersion: writtenWith(TAILOR_RESUME_VERSION, instructions, options),
   };
 };

@@ -71,3 +71,8 @@ next-env.d.ts
 desktop/**/.yarn
 desktop/**/node_modules
 desktop/**/test-results
+
+# Codex runtime artifacts and local credentials
+/tmp/
+/codex-worker/node_modules/
+/codex-worker/.runtime/

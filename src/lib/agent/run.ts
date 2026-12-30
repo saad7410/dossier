@@ -392,6 +392,7 @@ async function evaluateAgentPostings(
   // A profile whose postings wait for its levels: the first asked for and left out.
   const blockedId = fresh.flatMap((posting) => (targetsOf(posting).length === 0 ? asked.get(profileOf(posting))! : [])).find((id) => levelsWait.get(id));
   const blocked = blockedId ? levelsWait.get(blockedId)! : null;
+  let accountUnavailable = false;
   let problem: string | null = blocked ? `${blocked.message} Choose them in Profile → Jobs it's for.` : null;
   for (const posting of evaluated) {
     if (context.signal.aborted) break;
@@ -420,7 +421,11 @@ async function evaluateAgentPostings(
       // Another run kept it first: it's seen either way.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") continue;
       // One posting that fails doesn't stop the rest.
-      if (error instanceof AiError) problem = error.message;
+      if (error instanceof AiError) {
+        problem = error.message;
+        // Account-wide failures will affect every remaining posting too.
+        if (["auth", "config", "model", "rate-limited"].includes(error.kind)) { accountUnavailable = true; break; }
+      }
       else if (!context.signal.aborted) logServerError("job agent scoring", error);
     }
   }
@@ -430,7 +435,7 @@ async function evaluateAgentPostings(
 
   // Auto-draft (#197, off by default): the best of this run's, one job each.
   let drafted = 0;
-  if (settings.agentAutoDraft && settings.agentMaxDrafts > 0 && !context.signal.aborted) {
+  if (settings.agentAutoDraft && settings.agentMaxDrafts > 0 && !accountUnavailable && !context.signal.aborted) {
     // Best fit first; one with no requirements is never drafted on its own (decided 17 November).
     const best = (
       await prisma.agentCandidate.findMany({
@@ -458,7 +463,7 @@ async function evaluateAgentPostings(
           : waiting;
   // Some were scored, but a profile's postings wait for its levels (E24-6).
   const waitingFor = scored > 0 && blocked ? ` Postings found for “${blocked.name}” wait until its levels are chosen in Profile → Jobs it's for.` : "";
-  return { ...counts, scored, drafted, message: message + waitingFor };
+  return { ...counts, scored, drafted, message: message + waitingFor + (scored > 0 && accountUnavailable ? ` ${problem}` : "") };
 }
 
 /**

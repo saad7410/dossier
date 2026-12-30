@@ -7,6 +7,7 @@ import { TONES } from "@/lib/tones";
 
 import { GUIDANCE, guidanceFor, isGuidanceKey, markedOwn, type Guidance, type WritingTask } from "../guidance";
 import type { AIProvider } from "../provider";
+import type { AiProvenance } from "../provenance";
 
 /** A bullets field as lines, without its **bold** marks (#368). */
 const bulletLines = (bullets: string) =>
@@ -31,7 +32,7 @@ export type TaskOptions = {
 };
 
 /** A task's output, with the prompt version to save next to it. */
-type TaskResult<T> = { data: T; promptVersion: string };
+export type TaskResult<T> = { data: T; promptVersion: string; provenance?: AiProvenance };
 
 export type Task<I, O> = (provider: AIProvider, input: I, options: TaskOptions) => Promise<TaskResult<O>>;
 

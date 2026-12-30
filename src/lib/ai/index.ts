@@ -14,8 +14,11 @@ import { MistralProvider } from "./providers/mistral";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
 import { namedWhenUnreachable } from "./unreachable";
 
+import { CodexProvider } from "./providers/codex";
+import { currentAiExecution, assertAiExecution } from "./execution-context";
+
 export { AiError } from "./errors";
-export type { AIProvider,    } from "./provider";
+export type { AIProvider } from "./provider";
 
 /**
  * A provider for `config`, keeping each answer's tokens for the Usage screen.
@@ -30,6 +33,8 @@ function providerFor(config: AiConfig): AIProvider {
   const { provider, baseUrl, model, apiKey, apiKeyProblem, timeoutMs, thinking } = config;
   if (apiKeyProblem && providerOption(provider).apiKey) throw AiError.config(apiKeyProblem);
   switch (provider) {
+    case AiProvider.CODEX:
+      return new CodexProvider(model, timeoutMs, config.codexActivatedFor ?? null);
     case AiProvider.LOCAL:
       return new LocalProvider(baseUrl, model, timeoutMs, recordUsage, thinking);
     case AiProvider.OPENAI:
@@ -45,5 +50,8 @@ function providerFor(config: AiConfig): AIProvider {
 
 /** The provider configured in Settings, or by the DOSSIER_AI_* variables. */
 export async function getAiProvider(): Promise<AIProvider> {
+  assertAiExecution();
+  const execution = currentAiExecution();
+  if (execution) return execution.provider ??= loadAiConfig().then(createProvider);
   return createProvider(await loadAiConfig());
 }

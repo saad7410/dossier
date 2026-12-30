@@ -25,6 +25,16 @@ beforeEach(async () => {
 afterAll(() => prisma().$disconnect());
 
 describe("buildExport (E10-4)", () => {
+  it("exports provenance but never Codex activation or worker credentials", async () => {
+    const provenance = [{ provider: "CODEX", model: "model", promptVersion: "tailor-resume@1", executionId: "execution", generatedAt: now.toISOString(), runtimeVersion: "0.162.1" }];
+    const document = await prisma().document.findFirstOrThrow();
+    await prisma().document.update({ where: { id: document.id }, data: { generationMetadata: provenance } });
+    await prisma().setting.create({ data: { key: "codexActivatedFor", value: "installation-only-connection" } });
+    const file = await buildExport(prisma(), { now, includeApiKey: true });
+    expect(file.applications.flatMap(application => application.documents).find(entry => entry.id === document.id)?.generationMetadata).toEqual(provenance);
+    expect(file.settings.some(setting => setting.key === "codexActivatedFor")).toBe(false);
+    expect(JSON.stringify(file)).not.toContain("installation-only-connection");
+  });
   it("has everything, with IDs, and reads back through the import schema", async () => {
     const data = await buildExport(prisma(), { now });
     const file = exportSchema.parse(JSON.parse(JSON.stringify(data)));

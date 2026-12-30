@@ -17,6 +17,7 @@ export function shownAddress(baseUrl: string): string {
 }
 
 const WHAT_TO_CHECK: Record<AiProvider, string> = {
+  [AiProvider.CODEX]: "Check that the Codex worker is running",
   [AiProvider.LOCAL]: "Check that Ollama or llama.cpp is running there",
   [AiProvider.LMSTUDIO]: "Check that its server is running (Developer tab) and, with Dossier in Docker, that Serve on Local Network is on",
   [AiProvider.OPENAI]: "Check the address and that the server is running",
@@ -26,6 +27,7 @@ const WHAT_TO_CHECK: Record<AiProvider, string> = {
 
 /** "your Local model", "LM Studio", "the OpenAI-compatible server", "Anthropic". */
 const CALLED: Record<AiProvider, string> = {
+  [AiProvider.CODEX]: "the Codex worker",
   [AiProvider.LOCAL]: "your Local model",
   [AiProvider.LMSTUDIO]: providerOption(AiProvider.LMSTUDIO).name,
   [AiProvider.OPENAI]: "the OpenAI-compatible server",
@@ -35,7 +37,7 @@ const CALLED: Record<AiProvider, string> = {
 
 /** What to say when `provider` at `baseUrl` can't be reached. */
 export function unreachableMessage(provider: AiProvider, baseUrl: string): string {
-  return `Couldn't reach ${CALLED[provider]} at ${shownAddress(baseUrl)}. ${WHAT_TO_CHECK[provider]}, or pick another provider in Settings → AI provider.`;
+  return `Couldn't reach ${CALLED[provider]}${baseUrl ? ` at ${shownAddress(baseUrl)}` : ""}. ${WHAT_TO_CHECK[provider]}, or pick another provider in Settings → AI provider.`;
 }
 
 /** `provider`, saying which provider and address it is when it can't be reached. */

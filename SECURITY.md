@@ -48,3 +48,8 @@ Dependabot proposes updates once a week, for the npm packages, GitHub Actions an
 | `eslint` 9 | Version no longer supported | Development only. Waits for `eslint-config-next` to support ESLint 10. |
 
 `mysql2`, which Prisma's CLI ships but Dossier never loads (it uses PostgreSQL), is pinned to a patched release in `package.json` `resolutions`. Remove the pin once Prisma updates it.
+# Codex account integration
+
+Codex runs in a separate worker service using a dedicated ChatGPT login, private authenticated control channel, restricted configuration, ephemeral threads, and a minimal child environment. The worker cannot access Dossier's database network, Google credentials, source, or application-data volume in the supplied Compose deployment. Native deployments must enforce equivalent service-account and filesystem isolation. See [worker security and operations](codex-worker/README.md).
+
+The dedicated OAuth credential cache is a bearer secret and is plaintext in Codex's file store. Protect the worker volume with owner-only access and host disk encryption. App exports and backups exclude it. A compromised host administrator can read process memory and credential storage. Disconnect clears local access; use OpenAI account controls for remote revocation. Imported data cannot activate Codex account usage. Login, disconnect, worker restart, cancellation, import, and reset are covered by execution-generation checks and a data-replacement barrier.

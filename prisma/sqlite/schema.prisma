@@ -582,6 +582,8 @@ enum AiProvider {
   MISTRAL
   /// LM Studio on the user's own hardware (#210).
   LMSTUDIO
+  /// Official Codex app server using a dedicated ChatGPT account login.
+  CODEX
 }
 
 enum Creativity {
@@ -672,6 +674,8 @@ enum FunnelStage {
 }
 
 model Application {
+  /// Provider, model and task provenance; never credentials or prompt text.
+  generationMetadata Json?
   id                  String            @id @default(cuid())
   /// The profile it was made from (E24-6, #407): its tailored documents come from that profile's copy.
   /// Null once that profile is deleted: it keeps its own documents, and anything new reads the first profile.
@@ -794,6 +798,8 @@ enum DocumentKind {
 
 /// A tailored resume, cover letter or application email, split into editable units (unitsSchema).
 model Document {
+  /// Provider, model and task provenance; never credentials or prompt text.
+  generationMetadata Json?
   id            String            @id @default(cuid())
   applicationId String
   application   Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
@@ -835,6 +841,8 @@ enum VersionCause {
 
 /// A tailored document's units as they were at one point (E8-10).
 model DocumentVersion {
+  /// Provider, model and task provenance; never credentials or prompt text.
+  generationMetadata Json?
   id         String       @id @default(cuid())
   documentId String
   document   Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
@@ -860,6 +868,8 @@ enum ChatRole {
 
 /// A message in an application's "Refine with AI" panel (APP-7).
 model ChatMessage {
+  /// Provider, model and task provenance; never credentials or prompt text.
+  generationMetadata Json?
   id            String      @id @default(cuid())
   applicationId String
   application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
@@ -1156,6 +1166,8 @@ model AgentCandidateSearch {
 /// it. Kept after it's dismissed, trimmed to what dedupe needs, so the same
 /// posting never comes back.
 model AgentCandidate {
+  /// Provider, model and task provenance; never credentials or prompt text.
+  generationMetadata Json?
   id            String                 @id @default(cuid())
   searches      AgentCandidateSearch[]
   source        String
@@ -1206,6 +1218,8 @@ model AgentCandidate {
 /// the job agent. Kept by the source's id, for search results that aren't
 /// stored as postings, so the score shows again in later searches.
 model PostingScore {
+  /// Provider, model and task provenance; never credentials or prompt text.
+  generationMetadata Json?
   source     String
   externalId String
   /// The profile it was scored against (E25-5): a posting has a score for each. Deleting the profile deletes its scores.
@@ -1377,6 +1391,8 @@ enum ReplyKind {
 /// A mail in Gmail about an application, or one that may be (E15-3). Only
 /// the text is kept, not attachments.
 model EmailMessage {
+  /// Provider, model and task provenance; never credentials or prompt text.
+  generationMetadata Json?
   id              String             @id @default(cuid())
   gmailId         String             @unique
   threadId        String
@@ -1452,6 +1468,8 @@ enum JobStatus {
 /// A long AI task run in the background, e.g. reading a posting or writing the
 /// documents. Each job type validates its own input and result (src/lib/jobs).
 model Job {
+  /// Provider, model and task provenance; never credentials or prompt text.
+  generationMetadata Json?
   id            String       @id @default(cuid())
   /// Which handler runs it, e.g. "extract-posting".
   type          String

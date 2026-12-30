@@ -8,7 +8,7 @@ export const PROVIDER_OPTIONS: readonly {
   vendor: string | null;
   description: string;
   tag: string;
-  /** Runs on the user's own hardware: no notes about data leaving, and one AI job at a time. */
+  /** Legacy privacy classification. Use providerCapabilities for independent execution controls. */
   local: boolean;
   /** Filled in when the card is picked; empty means "type your server's address". */
   defaultUrl: string;
@@ -19,6 +19,18 @@ export const PROVIDER_OPTIONS: readonly {
   /** The key field, if the card has one; `hint` says when it's needed. */
   apiKey: { label: string; hint?: string } | null;
 }[] = [
+  {
+    value: AiProvider.CODEX,
+    name: "Codex — Sign in with ChatGPT",
+    vendor: "OpenAI",
+    description: "Use your ChatGPT account's Codex access for every AI task.",
+    tag: "ChatGPT account · Codex usage limits",
+    local: false,
+    defaultUrl: "",
+    urlPlaceholder: "",
+    defaultModel: "",
+    apiKey: null,
+  },
   {
     value: AiProvider.LOCAL,
     name: "Local model",
@@ -92,6 +104,7 @@ export function providerOption(provider: AiProvider) {
 
 /** What one AI request may take, in seconds, unless Settings or DOSSIER_AI_TIMEOUT_SECONDS says otherwise. */
 export const DEFAULT_TIMEOUT_SECONDS = {
+  codex: 300,
   // Generous: a local model on a laptop can take minutes for a cover letter, and loading one a while too.
   local: 300,
   hosted: 120,
@@ -102,7 +115,19 @@ export const AI_TIMEOUT_LIMITS = { min: 5, max: 3_600 } as const;
 
 /** The provider's own timeout, in seconds. */
 export const defaultTimeoutSeconds = (provider: AiProvider): number =>
-  providerOption(provider).local ? DEFAULT_TIMEOUT_SECONDS.local : DEFAULT_TIMEOUT_SECONDS.hosted;
+  provider === AiProvider.CODEX ? DEFAULT_TIMEOUT_SECONDS.codex : providerOption(provider).local ? DEFAULT_TIMEOUT_SECONDS.local : DEFAULT_TIMEOUT_SECONDS.hosted;
+
+/** Privacy and scheduling are independent: Codex is hosted with one generation at a time. */
+export function providerCapabilities(provider: AiProvider) {
+  const option = providerOption(provider);
+  return {
+    dataDestination: option.local ? "local" as const : "hosted" as const,
+    authentication: provider === AiProvider.CODEX ? "chatgpt" as const : option.apiKey ? "api-key" as const : "none" as const,
+    configurableEndpoint: provider !== AiProvider.CODEX,
+    concurrency: provider === AiProvider.CODEX || option.local ? 1 : 3,
+    outputTokenLimit: provider !== AiProvider.CODEX,
+  };
+}
 
 /** What people see when a saved key can't be decrypted, e.g. after DOSSIER_SECRET changed. */
 export const API_KEY_UNREADABLE = "Your saved API key can't be read. Please enter it again.";

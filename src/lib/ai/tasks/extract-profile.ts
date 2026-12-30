@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import { LanguageLevel } from "@/generated/prisma/enums";
@@ -100,7 +101,7 @@ export const extractProfile: Task<{ resume: string; today?: Date }, ImportedProf
     maxTokens: 16000,
     signal,
   });
-  return { data: checkedProfile(answer, resume, today), promptVersion: EXTRACT_PROFILE_VERSION };
+  return { data: checkedProfile(answer, resume, today), ...taskProvenance(provider, EXTRACT_PROFILE_VERSION), promptVersion: EXTRACT_PROFILE_VERSION };
 };
 
 /** Basics that must be in the file as they're given (#371); a headline, summary or date of birth may be worded or formatted anew. */

@@ -71,6 +71,17 @@ beforeEach(async () => {
 afterAll(() => prisma().$disconnect());
 
 describe("saveAiProvider", () => {
+  it("rejects API keys for Codex and clears activation when switching providers", async () => {
+    await prisma().setting.createMany({ data: [
+      { key: "provider", value: "CODEX" },
+      { key: "codexActivatedFor", value: "installation" },
+    ] });
+    expect(await saveApiKey({ provider: "CODEX", change: { action: "set", value: "never-saved" } })).toMatchObject({ ok: false });
+    expect(await settings()).toMatchObject({ apiKeyEnc: null, codexActivatedFor: "installation" });
+    await saveAiProvider({ provider: "LOCAL", baseUrl: "", model: "local" });
+    expect(await settings()).toMatchObject({ provider: "LOCAL", codexActivatedFor: null });
+  });
+
   it("saves the provider, address and model (SET-1)", async () => {
     expect(await saveAiProvider({ provider: "LOCAL", baseUrl: " http://ollama:11434 ", model: "qwen2.5:3b" })).toEqual({
       ok: true,

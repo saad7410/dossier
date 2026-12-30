@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import type { Tone } from "@/generated/prisma/enums";
@@ -111,6 +112,7 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
     : null;
   return {
     data: { body, gaps: answer.gaps.map((gap) => gap.trim()).filter(Boolean), unverified: sources ? unverifiedFacts(body, sources) : [] },
+    ...taskProvenance(provider, writtenWith(DRAFT_REPLY_VERSION, instructions, options)),
     promptVersion: writtenWith(DRAFT_REPLY_VERSION, instructions, options),
   };
 };

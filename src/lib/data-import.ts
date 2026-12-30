@@ -195,6 +195,8 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
           (setting) => setting.key !== "agentQuery" && !SECRET_SETTINGS.includes(setting.key) && !INSTALL_SETTINGS.includes(setting.key) && !isProfileSetting(setting.key),
         ),
       });
+      // An imported selection cannot authorize account-backed scheduled usage.
+      await tx.setting.deleteMany({ where: { key: "codexActivatedFor" } });
       for (const [key, value] of Object.entries(fromFile)) if (value) await tx.setting.create({ data: { key, value } });
       // A file from before version 12 has one job source and a key per source: into the portals' shape, once.
       await moveJobSettings(tx);
@@ -205,6 +207,7 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
           ...omit(application, "events", "documents", "messages", "notes", "facts", "knownGaps", "interviews", "offer", "userNote"),
           // Its profile is one of the file's, or the first (E24-6).
           profileId: application.profileId && known.has(application.profileId) ? application.profileId : null,
+          generationMetadata: json(application.generationMetadata),
           extracted: json(application.extracted),
           match: json(application.match),
           sections: json(application.sections),
@@ -220,6 +223,7 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
         data: applications.flatMap((application) =>
           application.documents.map((document) => ({
             ...omit(document, "versions"),
+            generationMetadata: json(document.generationMetadata),
             applicationId: application.id,
             units: (document.units ?? []) as Prisma.InputJsonValue,
             trimmed: json(document.trimmed),
@@ -231,13 +235,13 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       await tx.documentVersion.createMany({
         data: applications.flatMap((application) =>
           application.documents.flatMap((document) =>
-            (document.versions ?? []).map((version) => ({ ...version, documentId: document.id, units: version.units as Prisma.InputJsonValue, state: json(version.state) })),
+            (document.versions ?? []).map((version) => ({ ...version, generationMetadata: json(version.generationMetadata), documentId: document.id, units: version.units as Prisma.InputJsonValue, state: json(version.state) })),
           ),
         ),
       });
       await tx.chatMessage.createMany({
         data: applications.flatMap((application) =>
-          application.messages.map((message) => ({ ...message, applicationId: application.id, edits: json(message.edits), answers: json(message.answers) })),
+          application.messages.map((message) => ({ ...message, generationMetadata: json(message.generationMetadata), applicationId: application.id, edits: json(message.edits), answers: json(message.answers) })),
         ),
       });
       await tx.note.createMany({
@@ -304,6 +308,7 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       await tx.agentCandidate.createMany({
         data: agentCandidates.map((candidate) => ({
           ...candidate,
+          generationMetadata: json(candidate.generationMetadata),
           reasons: json(candidate.reasons),
           redFlags: json(candidate.redFlags),
           applicationId: candidate.applicationId && applicationIds.has(candidate.applicationId) ? candidate.applicationId : null,

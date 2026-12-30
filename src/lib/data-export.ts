@@ -1,3 +1,4 @@
+import { provenanceSchema } from "./ai/provenance";
 import "server-only";
 
 import { z } from "zod";
@@ -36,6 +37,7 @@ const API_KEY_SETTING = "apiKeyEnc";
 export const SECRET_SETTINGS: readonly string[] = [API_KEY_SETTING, "jsearchKeyEnc", "adzunaKeyEnc", "portalKeysEnc", "scoringApiKeyEnc", ...SCORER_KEY_SETTINGS];
 /** The settings that belong to this install rather than its data (the usage ping's and its consent, the update check's, the Google client and the browser's time zone): never exported, and kept by an import. */
 export const INSTALL_SETTINGS: readonly string[] = [
+  "codexActivatedFor",
   "usagePingId",
   "usagePingDay",
   "usagePingChoice",
@@ -233,6 +235,7 @@ const statusEvent = z.object({
   previousBoardSort: int.nullable().optional(),
 });
 const document = z.object({
+  generationMetadata: z.array(provenanceSchema).nullable().optional(),
   id: text,
   kind: z.enum(DocumentKind),
   units: z.unknown(),
@@ -242,11 +245,12 @@ const document = z.object({
   trimmed: z.unknown().nullable().optional(),
   /** Earlier versions (E8-10); absent in older files. */
   versions: z
-    .array(z.object({ id: text, units: z.unknown(), cause: z.enum(VersionCause), detail: text, /** What the units don't say (E36-9); absent before 1.16. */ state: z.unknown().nullable().optional(), /** The prompt version that wrote it (E39-4); absent before 1.16. */ writtenWith: text.nullable().optional(), createdAt: date }))
+    .array(z.object({ generationMetadata: z.array(provenanceSchema).nullable().optional(), id: text, units: z.unknown(), cause: z.enum(VersionCause), detail: text, /** What the units don't say (E36-9); absent before 1.16. */ state: z.unknown().nullable().optional(), /** The prompt version that wrote it (E39-4); absent before 1.16. */ writtenWith: text.nullable().optional(), createdAt: date }))
     .optional(),
   updatedAt: date,
 });
 const chatMessage = z.object({
+  generationMetadata: z.array(provenanceSchema).nullable().optional(),
   id: text,
   role: z.enum(ChatRole),
   text,
@@ -261,6 +265,7 @@ const chatMessage = z.object({
 });
 const note = z.object({ id: text, body: text, createdAt: date, updatedAt: date });
 const application = z.object({
+  generationMetadata: z.array(provenanceSchema).nullable().optional(),
   id: text,
   /** The profile it was made from (E24-6); absent in files before version 13, which read the first. */
   profileId: text.nullable().optional(),
@@ -355,6 +360,7 @@ const application = z.object({
 
 /** A posting the job agent found (E16). */
 const agentCandidate = z.object({
+  generationMetadata: z.array(provenanceSchema).nullable().optional(),
   id: text,
   source: sourceIdSchema,
   externalId: text,
@@ -667,7 +673,7 @@ export async function buildExport(
         : [],
     );
 
-    return {
+    return exportSchema.parse(JSON.parse(JSON.stringify({
       format: EXPORT_FORMAT,
       schemaVersion: EXPORT_SCHEMA_VERSION,
       appVersion,
@@ -702,7 +708,7 @@ export async function buildExport(
       startupBlocks,
       installedPortals: installedPortals.map((portal) => ({ ...portal, origin: portal.origin as "file" | "link" | "catalog" })),
       notificationChannels: notificationChannels.map((channel) => ({ ...channel, events: channelEventsOf(channel.events) })),
-    };
+    })));
   }, EXPORT_TRANSACTION);
 }
 

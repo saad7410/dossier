@@ -6,8 +6,9 @@ import { Prisma } from "@/generated/prisma/client";
 import { JobStatus } from "@/generated/prisma/enums";
 import { loadAiConfig } from "@/lib/ai/config";
 import { AiError } from "@/lib/ai/errors";
-import { providerOption } from "@/lib/ai/provider-options";
+import { providerCapabilities } from "@/lib/ai/provider-options";
 import { logServerError, logServerWarning } from "@/lib/log";
+import { withAiCleanup, withAiExecution } from "@/lib/ai/execution-context";
 import { prisma } from "@/lib/prisma";
 import { withoutNul } from "@/lib/without-nul";
 
@@ -60,7 +61,6 @@ const JOB_MESSAGES = {
 
 /** Jobs at once: local models do best with one request at a time (PRD §11). */
 const LOCAL_CONCURRENCY = 1;
-const HOSTED_CONCURRENCY = 3;
 
 type Listener = (job: JobView) => void;
 
@@ -145,7 +145,7 @@ const besideJobs = () => (state.beside ??= new Set());
 export async function retryJob(id: string): Promise<boolean> {
   const { count } = await prisma.job.updateMany({
     where: { id, status: JobStatus.FAILED },
-    data: { status: JobStatus.QUEUED, step: null, error: null, result: Prisma.DbNull, startedAt: null, finishedAt: null },
+    data: { status: JobStatus.QUEUED, step: null, error: null, result: Prisma.DbNull, generationMetadata: Prisma.DbNull, startedAt: null, finishedAt: null },
   });
   if (count === 0) return false;
   await notify(id);
@@ -207,7 +207,7 @@ function enqueue(id: string): void {
 
 async function concurrency(): Promise<number> {
   try {
-    return providerOption((await loadAiConfig()).provider).local ? LOCAL_CONCURRENCY : HOSTED_CONCURRENCY;
+    return providerCapabilities((await loadAiConfig()).provider).concurrency;
   } catch {
     return LOCAL_CONCURRENCY;
   }
@@ -228,7 +228,8 @@ async function pump(): Promise<void> {
       if (!free) counted++;
       const controller = new AbortController();
       state.running.set(id, controller);
-      void execute(id, controller).finally(() => {
+      // A scan can enqueue a draft. Give the draft its own cancellation and provider snapshot.
+      void withAiCleanup(() => execute(id, controller)).finally(() => {
         state.running.delete(id);
         beside.delete(id);
         void pump();
@@ -254,18 +255,20 @@ async function execute(id: string, controller: AbortController): Promise<void> {
     const definition = state.definitions.get(job.type);
     if (!definition) throw new Error(`No job type "${job.type}" is defined.`);
 
-    const result = await definition.run(definition.input.parse(job.input), {
-      id,
-      signal: controller.signal,
-      step: async (name) => {
-        // Deleted meanwhile: there's no one left to do it for.
-        const { count } = await prisma.job.updateMany({ where: { id }, data: { step: name } });
-        if (count === 0) controller.abort();
-        else await notify(id);
-      },
-    });
-    // A NUL character can't be saved; the schema checks the result without them, as it will be saved.
-    await finish(id, { status: JobStatus.DONE, result: definition.result.parse(withoutNul(result)) as Prisma.InputJsonValue });
+    await withAiExecution(async () => {
+      const result = await definition.run(definition.input.parse(job.input), {
+        id,
+        signal: controller.signal,
+        step: async (name) => {
+          // Deleted meanwhile: there's no one left to do it for.
+          const { count } = await prisma.job.updateMany({ where: { id }, data: { step: name } });
+          if (count === 0) controller.abort();
+          else await notify(id);
+        },
+      });
+      // A NUL character can't be saved; the schema checks the result without them, as it will be saved.
+      await finish(id, { status: JobStatus.DONE, result: definition.result.parse(withoutNul(result)) as Prisma.InputJsonValue });
+    }, controller.signal);
   } catch (error) {
     // AI failures already say what to do; anything else is logged and kept vague.
     const message = controller.signal.aborted

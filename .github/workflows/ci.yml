@@ -66,6 +66,10 @@ jobs:
       - run: yarn generate
       - run: yarn lint
       - run: yarn typecheck
+      - name: Install pinned Codex worker runtime
+        run: npm ci --ignore-scripts --prefix codex-worker
+      - name: Codex worker contract and security tests
+        run: npm test --prefix codex-worker
       # Fails when coverage drops below the thresholds in vitest.config.mts (E11-1).
       - run: yarn test:coverage
       # The database tests again, against SQLite (DATABASE_URL=file:…).

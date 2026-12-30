@@ -8,6 +8,9 @@ import type { AiSettingsView } from "@/lib/ai/provider-options";
 import { listAiModels, listScoringAiModels, saveAiProvider, saveAiThinking, saveAiTimeout, saveApiKey, saveScoringAiProvider, saveScoringApiKey, testAiConnection, testScoringAiConnection } from "./actions";
 import { AiProviderSection, ScoringProviderSwitch } from "./ai-provider-section";
 
+vi.mock("./codex-actions", () => ({
+  readCodexStatus: async () => ({ ok: true, data: { connected: false, active: false } }),
+}));
 vi.mock("./actions", () => ({
   saveAiProvider: vi.fn(),
   saveApiKey: vi.fn(),
@@ -41,6 +44,7 @@ describe("AiProviderSection", () => {
     render(<AiProviderSection initial={local} />);
     expect(screen.getByRole("heading", { name: "AI provider" })).toBeInTheDocument();
     expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("aria-label"))).toEqual([
+      "Codex — Sign in with ChatGPT",
       "Local model",
       "LM Studio",
       "OpenAI-compatible",
@@ -56,6 +60,17 @@ describe("AiProviderSection", () => {
     expect(await screen.findByRole("option", { name: "llama3.1:8b" })).toBeInTheDocument();
     expect(screen.getByLabelText("Model")).toHaveValue("qwen2.5:3b");
     expect(screen.getByText("Not needed for a local model")).toBeInTheDocument();
+  });
+
+  it("keeps the existing provider until Codex activation and hides endpoint and key inputs", async () => {
+    const user = userEvent.setup();
+    render(<AiProviderSection initial={local} />);
+    await user.click(screen.getByRole("radio", { name: /Codex/ }));
+    expect(await screen.findByRole("button", { name: "Connect with ChatGPT" })).toBeEnabled();
+    expect(screen.queryByLabelText("Server address")).not.toBeInTheDocument();
+    expect(screen.queryByText("API key")).not.toBeInTheDocument();
+    expect(screen.queryByText("Test connection")).not.toBeInTheDocument();
+    expect(saveAiProvider).not.toHaveBeenCalled();
   });
 
   it("counts an OpenAI-compatible server on the local network as on your hardware (ST3)", () => {

@@ -10,6 +10,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { AiProvider } from "@/generated/prisma/enums";
+import { providerCapabilities } from "@/lib/ai/provider-options";
 import { useJob } from "@/hooks/use-job";
 import { providerOption } from "@/lib/ai/provider-options";
 import { retry } from "@/lib/jobs/actions";
@@ -145,7 +146,7 @@ export function ProfileImport({
                 </Link>
               </p>
             )}
-            {aiReady && !providerOption(provider).local && (
+            {aiReady && providerCapabilities(provider).dataDestination === "hosted" && (
               <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
                 The resume&apos;s text, contact details included, is sent to {providerOption(provider).vendor ?? "your AI server"} to sort
                 it into your profile.

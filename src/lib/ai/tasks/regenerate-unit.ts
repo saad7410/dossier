@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import { DocumentKind, type Tone } from "@/generated/prisma/enums";
@@ -134,6 +135,7 @@ export const regenerateUnit: Task<RegenerateInput, Unit> = async (provider, inpu
           // And what the document says already, the part's own text included: on a part added by hand, that's all its facts (E36-12).
           guardUnits([updated], guardSources(profile, extracted, [posting, ownText(document), ...(kind === DocumentKind.EMAIL ? [emailParts(document).to] : [])].join("\n"), facts))[0]
         : { ...updated, unverified: undefined },
+    ...taskProvenance(provider, writtenWith(REGENERATE_UNIT_VERSION, instructions, options)),
     promptVersion: writtenWith(REGENERATE_UNIT_VERSION, instructions, options),
   };
 };

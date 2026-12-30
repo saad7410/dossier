@@ -980,7 +980,7 @@ export const loadVersion = action(z.object({ id: z.string().min(1), versionId: z
 async function bringBack(id: string, versionId: string, { same = "refuse" }: { same?: "refuse" | "skip" } = {}): Promise<DocumentKind | null> {
   const version = await prisma.documentVersion.findFirst({
     where: { id: versionId, document: { applicationId: id } },
-    select: { units: true, state: true, createdAt: true, document: { select: { id: true, kind: true } } },
+    select: { units: true, generationMetadata: true, state: true, createdAt: true, document: { select: { id: true, kind: true } } },
   });
   if (!version) throw new ActionError(VERSION_GONE);
   const { kind } = version.document;
@@ -1034,7 +1034,7 @@ async function bringBack(id: string, versionId: string, { same = "refuse" }: { s
         if (own || skills) await tx.application.update({ where: { id }, data: { sections: { ...rest, ...(skills ? { skillsOf: skills } : {}) } } });
       }
     },
-    { version: () => (skipped ? null : { cause: VersionCause.RESTORED, detail: version.createdAt.toISOString(), of: kind }) },
+    { version: () => (skipped ? null : { cause: VersionCause.RESTORED, detail: version.createdAt.toISOString(), of: kind }), generationMetadata: version.generationMetadata ?? Prisma.DbNull },
   );
   if (skipped) return null;
   return kind;

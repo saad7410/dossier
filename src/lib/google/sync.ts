@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { ApplicationStatus, DocumentKind, EmailDirection } from "@/generated/prisma/enums";
 import { getAiProvider } from "@/lib/ai";
+import { withAiExecution, currentAiExecution } from "@/lib/ai/execution-context";
+import { AiError } from "@/lib/ai/errors";
 import { isAiConfigured } from "@/lib/ai/config";
 import { loadTaskOptions } from "@/lib/ai/task-options";
 import { classifyReply } from "@/lib/ai/tasks";
@@ -80,6 +82,10 @@ export type SyncResult = {
  * Settings can show it, and cleared by the next success.
  */
 export async function syncInbox({ signal, notify = false }: { signal?: AbortSignal; notify?: boolean } = {}): Promise<SyncResult> {
+  return withAiExecution(() => syncInboxInExecution(currentAiExecution()!.controller.signal, notify), signal);
+}
+
+async function syncInboxInExecution(signal: AbortSignal, notify: boolean): Promise<SyncResult> {
   const [account, settings] = await Promise.all([loadGoogleAccount(), loadSettings()]);
   if (!account) throw new GoogleError("not-connected", "Connect your Google account in Settings → Google first.");
   try {
@@ -87,7 +93,7 @@ export async function syncInbox({ signal, notify = false }: { signal?: AbortSign
     // The scheduled check says who replied, about which application, never what they wrote (E26-6).
     if (notify) await notifyReplies(result.replies);
     const { unread } = result.counts;
-    const problem = unread ? `${unread} ${unread === 1 ? "message" : "messages"} couldn't be read from Gmail. The next check tries again.` : null;
+    const problem = unread ? `${unread} ${unread === 1 ? "message" : "messages"} couldn't be read from Gmail. The next check tries again.` : result.problem;
     await prisma.googleAccount.update({ where: { id: account.id }, data: { lastSyncAt: new Date(), syncProblem: problem, historyId: result.historyId } });
     return result.counts;
   } catch (error) {
@@ -114,7 +120,7 @@ async function runSync(historyId: string | null, ownAddress: string, scope: "kno
   const seen = new Set((await prisma.emailMessage.findMany({ where: { gmailId: { in: ids } }, select: { gmailId: true } })).map((entry) => entry.gmailId));
   const fresh = ids.filter((id) => !seen.has(id));
   const counts: SyncResult = { fetched: fresh.length, kept: 0, read: 0, unread: 0 };
-  if (fresh.length === 0) return { historyId: next, counts, replies: [] as string[] };
+  if (fresh.length === 0) return { historyId: next, counts, problem: null, replies: [] as string[] };
 
   const [applications, threads, aiReady] = await Promise.all([matchables(), knownThreads(), isAiConfigured()]);
   const kept: { id: string; tentative: boolean }[] = [];
@@ -171,6 +177,7 @@ async function runSync(historyId: string | null, ownAddress: string, scope: "kno
     if (!outgoing) kept.push({ id: created.id, tentative: Boolean(match) && tentative.has(mail.threadId) });
   }
 
+  let problem: string | null = !aiReady && kept.length ? "AI reading is paused until a provider is connected in Settings." : null;
   if (aiReady) {
     for (const { id, tentative } of kept) {
       if (signal?.aborted) break;
@@ -179,12 +186,17 @@ async function runSync(historyId: string | null, ownAddress: string, scope: "kno
         counts.read++;
       } catch (error) {
         // Left unread; "Read again" in the inbox tries once more.
-        logServerError("reading a reply", error);
+        logServerError("reading a reply", new Error(error instanceof AiError ? error.kind : "Reply processing failed"));
+        if (error instanceof AiError) {
+          problem = "Some replies could not be read. Check your AI provider in Settings.";
+          // Leave the remaining messages unread without repeating account-wide failures.
+          if (["auth", "config", "model", "rate-limited"].includes(error.kind)) break;
+        }
       }
     }
   }
   // Replies about an application, for "A reply arrived" (E26-6).
-  return { historyId: counts.unread ? historyId : next, counts, replies: kept.map((entry) => entry.id) };
+  return { historyId: counts.unread ? historyId : next, counts, problem, replies: kept.map((entry) => entry.id) };
 }
 
 /** "A reply arrived" for each kept reply still linked to an application once read: who, and about which. */
@@ -209,6 +221,10 @@ async function notifyReplies(ids: readonly string[]): Promise<void> {
  * (public issue 65).
  */
 export async function readReply(emailId: string, signal?: AbortSignal, { tentative = false }: { tentative?: boolean } = {}): Promise<void> {
+  return withAiExecution(() => readReplyInExecution(emailId, currentAiExecution()!.controller.signal, tentative), signal);
+}
+
+async function readReplyInExecution(emailId: string, signal: AbortSignal, tentative: boolean): Promise<void> {
   const email = await prisma.emailMessage.findUniqueOrThrow({
     where: { id: emailId },
     include: { application: { select: { company: true, role: true, status: true } } },

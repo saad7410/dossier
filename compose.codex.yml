@@ -1,0 +1,42 @@
+# Add to either development or production Compose:
+# docker compose -f compose.yml -f compose.codex.yml up -d --build
+services:
+  app:
+    environment:
+      DOSSIER_CODEX_WORKER_URL: http://codex-worker:4080
+      DOSSIER_CODEX_WORKER_SECRET: ${DOSSIER_CODEX_WORKER_SECRET:?Set a separate random worker secret of at least 32 characters}
+    networks:
+      - default
+      - codex-control
+
+  codex-worker:
+    image: ${DOSSIER_CODEX_WORKER_IMAGE:-dossier-codex-worker:local}
+    build:
+      context: ./codex-worker
+    restart: unless-stopped
+    init: true
+    environment:
+      DOSSIER_CODEX_WORKER_SECRET: ${DOSSIER_CODEX_WORKER_SECRET:?Set a separate random worker secret of at least 32 characters}
+    volumes:
+      - codex-auth:/var/lib/dossier-codex
+    tmpfs:
+      - /run/dossier-codex:uid=1000,gid=1000,mode=0700,size=128m
+      - /tmp:mode=1777,size=64m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 768m
+    cpus: 1
+    networks:
+      - codex-control
+      - codex-egress
+    # No ports, Docker socket, source, application-data, or database network.
+
+networks:
+  codex-control:
+    internal: true
+  codex-egress: {}
+
+volumes:
+  codex-auth: {}

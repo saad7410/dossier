@@ -165,6 +165,9 @@ const settingsSchema = z.object({
   scoringModel: z.string().nullable().catch(null),
   /** Encrypted for scoring only (SCORING_AI_KEY); never sent to the client. */
   scoringApiKeyEnc: z.string().nullable().catch(null),
+
+  /** Installation-local activation binds scheduled usage to the connected Codex identity. */
+  codexActivatedFor: z.string().nullable().catch(null),
   creativity: z.enum(Creativity).catch(Creativity.BALANCED),
   /** "Never invent experience" (SET-4). */
   strict: flag(true),

@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import type { Tone } from "@/generated/prisma/enums";
@@ -129,6 +130,7 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
   return {
     // The recipient and greeting aren't claims about the candidate: only the paragraphs are checked.
     data: options.strict ? guardUnits(units, guardSources(profile, extracted, posting, facts)).map((unit) => (isFrameUnit(unit.id) ? units.find((entry) => entry.id === unit.id)! : unit)) : units,
+    ...taskProvenance(provider, writtenWith(WRITE_COVER_LETTER_VERSION, instructions, options)),
     promptVersion: writtenWith(WRITE_COVER_LETTER_VERSION, instructions, options),
   };
 };

@@ -64,10 +64,11 @@ function nextTime(): Date {
 }
 
 /** Saves `units` as a version of the document, with what they don't say, keeping the newest MAX_VERSIONS. */
-export async function saveVersion(tx: Prisma.TransactionClient, documentId: string, units: Unit[], { cause, detail = "", writtenWith }: VersionNote, state?: VersionState): Promise<void> {
+export async function saveVersion(tx: Prisma.TransactionClient, documentId: string, units: Unit[], { cause, detail = "", writtenWith }: VersionNote, state?: VersionState, generationMetadata?: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput): Promise<void> {
   await tx.documentVersion.create({
     data: {
       documentId,
+      ...(generationMetadata !== undefined ? { generationMetadata } : {}),
       units: units as Prisma.InputJsonValue,
       cause,
       detail: detail.trim().slice(0, 200),

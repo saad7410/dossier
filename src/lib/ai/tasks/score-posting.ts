@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import { LOCATION_FITS, SENIORITY_FITS, type FactorAnswers, type RequirementAnswer } from "@/lib/scoring/factors";
@@ -127,5 +128,5 @@ export const scorePosting: Task<ScorePostingInput, FactorAnswers> = async (provi
     effort: "low",
     signal,
   });
-  return { data: factorsFrom(answer, lines), promptVersion: SCORE_POSTING_VERSION };
+  return { data: factorsFrom(answer, lines), ...taskProvenance(provider, SCORE_POSTING_VERSION), promptVersion: SCORE_POSTING_VERSION };
 };

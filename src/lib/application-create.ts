@@ -1,3 +1,4 @@
+import type { AiProvenance } from "@/lib/ai/provenance";
 import "server-only";
 
 import { AgentCandidateStatus, ApplicationOrigin, ApplicationStatus, type Tone } from "@/generated/prisma/enums";
@@ -33,7 +34,8 @@ export type ApplicationDetails = {
 };
 
 /** What was read from the posting, as the read-posting job left it. */
-type ApplicationReading = {
+export type ApplicationReading = {
+  generationMetadata?: AiProvenance[];
   posting: string;
   extracted: Extracted;
   extractedWith: string;
@@ -141,6 +143,7 @@ export async function createApplicationFromDocuments({ reading, documents, match
         postingText: reading.posting,
         extracted,
         extractedWith,
+        generationMetadata: [...(reading.generationMetadata ?? []), ...(documents.generationMetadata ?? [])],
         match,
         matchedWith,
         tone,
@@ -157,10 +160,11 @@ export async function createApplicationFromDocuments({ reading, documents, match
                     kind: "RESUME" as const,
                     units: documents.resume,
                     themeId: own.baseThemeId,
+                    generationMetadata: documents.generationMetadata?.filter(entry => entry.promptVersion === documents.resumeWith),
                     writtenWith: documents.resumeWith,
                     // What tailoring left out (E36-13), which the first version knows too, so going back to it brings that back.
                     ...(leftOut.length > 0 ? { trimmed: leftOut } : {}),
-                    versions: { create: { units: documents.resume, cause: "WRITTEN" as const, writtenWith: documents.resumeWith, ...(leftOut.length > 0 ? { state: { trimmed: leftOut } } : {}) } },
+                    versions: { create: { units: documents.resume, cause: "WRITTEN" as const, generationMetadata: documents.generationMetadata?.filter(entry => entry.promptVersion === documents.resumeWith), writtenWith: documents.resumeWith, ...(leftOut.length > 0 ? { state: { trimmed: leftOut } } : {}) } },
                   },
                 ]
               : []),
@@ -170,8 +174,9 @@ export async function createApplicationFromDocuments({ reading, documents, match
                     kind: "COVER_LETTER" as const,
                     units: letter,
                     themeId: own.baseThemeId,
+                    generationMetadata: documents.generationMetadata?.filter(entry => entry.promptVersion === documents.letterWith),
                     writtenWith: documents.letterWith,
-                    versions: { create: { units: letter, cause: "WRITTEN" as const, writtenWith: documents.letterWith } },
+                    versions: { create: { units: letter, cause: "WRITTEN" as const, generationMetadata: documents.generationMetadata?.filter(entry => entry.promptVersion === documents.letterWith), writtenWith: documents.letterWith } },
                   },
                 ]
               : []),

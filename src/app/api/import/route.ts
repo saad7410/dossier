@@ -9,6 +9,7 @@ import { IMPORT_MAX_BYTES, IMPORT_TOO_BIG } from "@/lib/import-limits";
 import { cancelJob } from "@/lib/jobs/runner";
 import { prisma } from "@/lib/prisma";
 import { route } from "@/lib/route";
+import { replaceAiData } from "@/lib/ai/execution-context";
 
 /**
  * Restores from an export file (E10-6, SET-10), sent as the request body.
@@ -34,8 +35,11 @@ export const POST = route(async (request) => {
   const unfinished = await prisma.job.findMany({ where: { status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] } }, select: { id: true } });
   for (const job of unfinished) await cancelJob(job.id);
 
-  const backup = await writeBackup("before-import");
-  await importExport(prisma, parsed.data);
+  const backup = await replaceAiData(async () => {
+    const path = await writeBackup("before-import");
+    await importExport(prisma, parsed.data);
+    return path;
+  });
   // A file from before 1.12 has no copies of what its sent applications were sent with (#299).
   await freezeSentApplications();
   // And one from before 1.16 has resumes that were sent with their links as addresses (E36-2).

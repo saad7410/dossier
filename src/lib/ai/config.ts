@@ -21,11 +21,13 @@ export type AiConfig = {
   /** Why the saved key can't be used, e.g. DOSSIER_SECRET changed. */
   apiKeyProblem: string | null;
   timeoutMs: number;
+  codexActivatedFor?: string | null;
   /** Whether the model may think first (E37-7); missing is as the server decides. */
   thinking?: Thinking;
 };
 
 const PROVIDER_DEFAULTS: Record<AiProvider, { baseUrl: string; model: string | null; timeoutSeconds: number }> = {
+  [AiProvider.CODEX]: { baseUrl: "", model: null, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.codex },
   [AiProvider.LOCAL]: { baseUrl: "http://localhost:11434", model: null, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.local },
   [AiProvider.OPENAI]: { baseUrl: "https://api.openai.com/v1", model: null, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.hosted },
   [AiProvider.ANTHROPIC]: { baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5", timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.hosted },
@@ -34,6 +36,7 @@ const PROVIDER_DEFAULTS: Record<AiProvider, { baseUrl: string; model: string | n
 };
 
 const FROM_ENV: Record<NonNullable<Env["DOSSIER_AI_PROVIDER"]>, AiProvider> = {
+  codex: AiProvider.CODEX,
   local: AiProvider.LOCAL,
   openai: AiProvider.OPENAI,
   anthropic: AiProvider.ANTHROPIC,
@@ -46,6 +49,7 @@ type SavedSettings = {
   baseUrl: string | null;
   model: string | null;
   apiKeyEnc: string | null;
+  codexActivatedFor?: string | null;
   /** Missing in tests that predate it. */
   aiTimeoutSeconds?: number | null;
   aiThinking?: Thinking;
@@ -71,7 +75,9 @@ export function resolveAiConfig(saved: SavedSettings | null, source: AiEnv, secr
 
   let apiKey: string | null = null;
   let apiKeyProblem: string | null = null;
-  if (useSaved && saved!.apiKeyEnc) {
+  if (provider === AiProvider.CODEX) {
+    // OAuth credentials are owned by the worker; API keys never enter Codex requests.
+  } else if (useSaved && saved!.apiKeyEnc) {
     try {
       apiKey = decryptApiKey(saved!.apiKeyEnc, secret);
     } catch (error) {
@@ -84,7 +90,7 @@ export function resolveAiConfig(saved: SavedSettings | null, source: AiEnv, secr
 
   return {
     provider,
-    baseUrl: (useSaved ? saved!.baseUrl : source.DOSSIER_AI_URL) || defaults.baseUrl,
+    baseUrl: provider === AiProvider.CODEX ? "" : (useSaved ? saved!.baseUrl : source.DOSSIER_AI_URL) || defaults.baseUrl,
     model: (useSaved ? saved!.model : source.DOSSIER_AI_MODEL) || defaults.model,
     apiKey,
     apiKeyProblem,
@@ -92,6 +98,7 @@ export function resolveAiConfig(saved: SavedSettings | null, source: AiEnv, secr
     timeoutMs: (saved?.aiTimeoutSeconds ?? source.DOSSIER_AI_TIMEOUT_SECONDS ?? defaults.timeoutSeconds) * 1000,
     // And its Thinking setting (E37-7), which the providers it doesn't apply to leave aside.
     ...(saved?.aiThinking === "off" ? { thinking: "off" as const } : {}),
+    ...(provider === AiProvider.CODEX ? { codexActivatedFor: saved?.codexActivatedFor ?? null } : {}),
   };
 }
 
@@ -232,12 +239,22 @@ export function keyEnding(saved: { provider: AiProvider | null; apiKeyEnc: strin
 
 /** Whether a key is in play for the provider in effect, and where it comes from. */
 export function keyStateOf(saved: { provider: AiProvider | null; apiKeyEnc: string | null } | null, config: AiConfig): KeyState {
+  if (config.provider === AiProvider.CODEX) return "none";
   if (saved?.provider && saved.apiKeyEnc) return apiKeyState(saved.apiKeyEnc);
   return config.apiKey ? "env" : "none";
 }
 
 /** Whether an AI provider has been chosen, in Settings or with DOSSIER_AI_PROVIDER. */
 export async function isAiConfigured(): Promise<boolean> {
+  const config = await loadAiConfig();
+  if (config.provider === AiProvider.CODEX) {
+    if (!config.model || !config.codexActivatedFor) return false;
+    try {
+      const { codexStatus } = await import("./codex-client");
+      const status = await codexStatus();
+      return status.connected && status.connectionId === config.codexActivatedFor;
+    } catch { return false; }
+  }
   if (env.DOSSIER_AI_PROVIDER) return true;
   return Boolean((await loadSettings()).provider);
 }

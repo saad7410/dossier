@@ -52,7 +52,7 @@ export function skillsOfIn(sections: unknown): Record<string, string[]> | null {
 export async function updateDocuments<T>(
   applicationId: string,
   change: (documents: DocumentUnits, tx: Prisma.TransactionClient, extras: DocumentExtras) => Promise<T>,
-  { version }: { version?: VersionNote | (() => VersionNote | null) } = {},
+  { version, generationMetadata }: { generationMetadata?: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput; version?: VersionNote | (() => VersionNote | null) } = {},
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -92,7 +92,7 @@ export async function updateDocuments<T>(
             // Only if nobody else saved it since it was read.
             const { count } = await tx.document.updateMany({
               where: { id: row.id, updatedAt: row.updatedAt },
-              data: { units, ...(trimmedChanged ? { trimmed: trimmed ?? Prisma.DbNull } : {}) },
+              data: { units, generationMetadata, ...(trimmedChanged ? { trimmed: trimmed ?? Prisma.DbNull } : {}) },
             });
             if (count === 0) throw new ChangedMeanwhile();
           }
@@ -104,7 +104,7 @@ export async function updateDocuments<T>(
             // The copy is large: only a change that changed it keeps it.
             if (!same(copyBefore, copy)) Object.assign(state, { copy, copyBefore });
           }
-          await saveVersion(tx, row.id, units, note, state);
+          await saveVersion(tx, row.id, units, note, state, generationMetadata);
         }
         return result;
       });

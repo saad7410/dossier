@@ -8,6 +8,7 @@ import { withoutNul } from "@/lib/without-nul";
 
 import { AiError, toAiError } from "./errors";
 import type { ThinkingOutcome } from "./provider-options";
+import { currentAiExecution, assertAiExecution } from "./execution-context";
 
 // One interface for every AI provider (E6-1): a local model through Ollama or
 // llama.cpp, LM Studio, any OpenAI-compatible server, Anthropic or Mistral.
@@ -118,6 +119,9 @@ export abstract class BaseProvider implements AIProvider {
   complete(request: CompletionRequest): Promise<string>;
   complete<T>(request: JsonCompletionRequest<T>): Promise<T>;
   async complete<T>(request: CompletionRequest | JsonCompletionRequest<T>): Promise<string | T> {
+    assertAiExecution();
+    const execution = currentAiExecution();
+    if (execution) request = { ...request, signal: request.signal ? AbortSignal.any([request.signal, execution.controller.signal]) : execution.controller.signal };
     const model = this.requireModel();
     const schema = "schema" in request ? request.schema : undefined;
     const schemaName = ("schemaName" in request && request.schemaName) || "result";
@@ -138,6 +142,7 @@ export abstract class BaseProvider implements AIProvider {
       );
 
     const answer = await call(request.messages);
+    assertAiExecution();
     // A NUL character in an answer can't be saved (public issue 127), wherever the answer goes.
     if (!schema) return withoutNul(answer.text);
     // Half a JSON answer can't be valid, and asking again only gets cut off again.
@@ -155,6 +160,7 @@ export abstract class BaseProvider implements AIProvider {
         content: `That answer didn't match the required JSON format:\n${first.problem}\nReply again with only the corrected JSON, nothing else, matching this JSON schema:\n${JSON.stringify(toJSONSchema(schema))}`,
       },
     ]);
+    assertAiExecution();
     if (retry.cutOff) throw AiError.of("cut-off");
     const second = validateJson(retry.text, schema);
     if (second.ok) return second.data;

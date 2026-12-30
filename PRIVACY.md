@@ -164,3 +164,8 @@ What applies depends on who you run Dossier for, and this isn't legal advice.
 Self-hosting alone doesn't make a deployment compliant. Dossier's code shows what it stores and sends. It can't tell you whether your provider, its terms or your account settings meet what you need.
 
 When someone asks for their data, **Export** in Settings → Your data gives everything Dossier keeps except task data and failed sign-ins, which expire on their own, and the mail from Gmail and the Google account, which belong to the mailbox: the mail is still in Gmail. Deleting an application or **Delete everything** removes data as described [above](#what-deleting-removes).
+# Codex account integration
+
+When Codex is selected and activated, the dedicated worker sends each task's required text to OpenAI using the connected ChatGPT account. Its account limits, workspace controls, and data policies apply. Enabled job-agent and Gmail AI schedules use that connection too. Profile import sends the uploaded resume's text, including contact information; ordinary writing retains Dossier's existing prompt minimization. The Codex worker receives no Google credentials or database access.
+
+Codex OAuth credentials remain in a separate worker-owned credential store and are never included in Dossier exports, nightly backups, or API-key exports. The file-based credential store is plaintext at rest and requires protected host storage. Runtime diagnostics and scratch state are sensitive and must not be included in host backups. Disconnect clears local access; remote revocation is managed through the OpenAI account. See [worker operations](codex-worker/README.md).

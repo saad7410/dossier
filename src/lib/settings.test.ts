@@ -31,6 +31,7 @@ describe("stored settings", () => {
       setupGuide: null,
       openProfileId: null,
       provider: null,
+      codexActivatedFor: null,
       baseUrl: null,
       model: null,
       apiKeyEnc: null,

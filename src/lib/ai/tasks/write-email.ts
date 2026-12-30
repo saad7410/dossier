@@ -1,3 +1,4 @@
+import { taskProvenance } from "../provenance";
 import { z } from "zod";
 
 import type { Tone } from "@/generated/prisma/enums";
@@ -116,6 +117,7 @@ export const writeEmail: Task<EmailInput, Unit[]> = async (provider, { profile, 
   return {
     // The recipient comes from the posting; the subject and message are checked like the letter's paragraphs.
     data: [to, ...(options.strict ? guardUnits(written, guardSources(profile, extracted, posting, facts)) : written)],
+    ...taskProvenance(provider, writtenWith(WRITE_EMAIL_VERSION, instructions, options)),
     promptVersion: writtenWith(WRITE_EMAIL_VERSION, instructions, options),
   };
 };

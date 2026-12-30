@@ -27,6 +27,9 @@ import { portalUpdates, updateFor } from "@/lib/portals/updates";
 import { fetchConfigText, installPortal, loadInstalledPortals, MAX_CONFIG_BYTES, previewConfig, removeInstalledPortal } from "@/lib/portals/installed";
 import { listEntries } from "@/lib/portals/list-field";
 import { cancelJob, startJob } from "@/lib/jobs/runner";
+import { codexRequest } from "@/lib/ai/codex-client";
+import { replaceAiData, withAiExecution } from "@/lib/ai/execution-context";
+import { providerCapabilities } from "@/lib/ai/provider-options";
 import { checkForUpdate } from "@/lib/update-check";
 import { redirectProblem } from "@/lib/connector/oauth";
 import { createPersonalToken, listPersonalTokens, revokeAllPersonalTokens, revokePersonalToken } from "@/lib/connector/personal-tokens";
@@ -78,7 +81,8 @@ export const saveAiProvider = action(
     const keepsKey = current.provider === provider && sameServer(provider, current.baseUrl, baseUrl);
     await saveSettings({
       provider,
-      baseUrl: baseUrl || null,
+      baseUrl: provider === "CODEX" ? null : baseUrl || null,
+      ...(provider !== "CODEX" ? { codexActivatedFor: null } : {}),
       model: model || null,
       ...(keepsKey ? {} : { apiKeyEnc: null }),
       // Another provider, address or model: what the last score couldn't reach is no longer what's asked (E37-2).
@@ -100,6 +104,7 @@ export const saveApiKey = action(
   }),
   async ({ provider, change }) => {
     const current = await loadSettings();
+    if ((current.provider && current.provider !== provider) || providerCapabilities(provider).authentication !== "api-key") throw new ActionError("The provider changed or does not accept an API key. Reload Settings.");
     await saveSettings({
       apiKeyEnc: applyApiKeyChange(current.apiKeyEnc, change),
       // Until now the provider came from DOSSIER_AI_*; the key makes it a saved choice.
@@ -150,7 +155,7 @@ const TEST_TIMEOUT_MS = 60_000;
  * The result is kept (E34-1), with what it tested, for the section and the
  * overview; a change to the provider, address or model makes it old.
  */
-export const testAiConnection = action(z.object({}), async () => {
+export const testAiConnection = action(z.object({}), async () => withAiExecution(async () => {
   // What it tests, read without the key, so a key that can't be read is a result too.
   const { provider: chosen, baseUrl, model: chosenModel } = await loadAiSettingsView();
   const tested = { at: new Date().toISOString(), provider: chosen, baseUrl, model: chosenModel };
@@ -167,7 +172,7 @@ export const testAiConnection = action(z.object({}), async () => {
     await saveSettings({ aiTest: { ...tested, ok: false, seconds: null, error: error.message } });
     return { connected: false as const, message: error.message, at: tested.at };
   }
-});
+}));
 
 /**
  * "Leave out these employers" in Settings → Job search (#236): the names as typed, one a line. Returns the list as
@@ -201,6 +206,7 @@ const purposeKey = z.object({
 
 /** Saves the scoring provider, or turns it off with null (which forgets its address, model and key). */
 export const saveScoringAiProvider = action(purposeProvider, async (input) => {
+  if (input.provider === "CODEX") throw new ActionError("Choose Codex as the main provider and let scoring use the main provider.");
   const saved = await saveProviderFor("scoring", input);
   // Another provider, address or model for scoring: what the last score couldn't reach is no longer what's asked (E37-2).
   await saveSettings({ scoringUnreachable: null });
@@ -536,7 +542,12 @@ export const startZippingPdfs = action(z.object({}), async () => {
  * backup and download files, then puts back what a new install has. The
  * session stays; the user lands on the empty dashboard.
  */
-export const deleteEverything = action(z.object({ confirm: z.literal("DELETE") }), async () => {
+export const deleteEverything = action(z.object({ confirm: z.literal("DELETE") }), async () => replaceAiData(async () => {
+  const settings = await loadSettings();
+  if (env.DOSSIER_CODEX_WORKER_URL || settings.codexActivatedFor) {
+    try { await codexRequest("logout"); }
+    catch { throw new ActionError("Codex credential cleanup failed. Restore the worker connection and retry Delete everything."); }
+  }
   const unfinished = await prisma.job.findMany({ where: { status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] } }, select: { id: true } });
   for (const job of unfinished) await cancelJob(job.id);
   // Revokes Dossier's access at Google too (E15-1).
@@ -592,7 +603,7 @@ export const deleteEverything = action(z.object({ confirm: z.literal("DELETE") }
 
   revalidatePath("/", "layout");
   redirect("/");
-});
+}));
 
 /** "Check for updates" (E10-9): the latest release, asked for now, and kept for the sidebar's notice. */
 export const checkUpdates = action(z.object({}), async () => {

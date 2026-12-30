@@ -1,3 +1,4 @@
+import { executionProvenance, provenanceSchema } from "@/lib/ai/provenance";
 import "server-only";
 
 import { z } from "zod";
@@ -39,6 +40,7 @@ export const readPostingJob = defineJob({
     scored: z.object({ source: z.string(), externalId: z.string() }).optional(),
   }),
   result: z.object({
+    generationMetadata: z.array(provenanceSchema).optional(),
     extracted: extractedSchema,
     extractedWith: z.string(),
     match: matchSchema,
@@ -62,6 +64,7 @@ export const readPostingJob = defineJob({
     const waiting = kept && keptBreakdown ? null : await levelsProblem(profileId);
     if (waiting) {
       return {
+        generationMetadata: executionProvenance(),
         extracted: extraction.data,
         extractedWith: extraction.promptVersion,
         match: matchFromRequirements([]),
@@ -87,6 +90,7 @@ export const readPostingJob = defineJob({
     }
 
     return {
+      generationMetadata: executionProvenance(),
       extracted: extraction.data,
       extractedWith: extraction.promptVersion,
       match: matchFromRequirements(fit.breakdown?.requirements ?? []),
